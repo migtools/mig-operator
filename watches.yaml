@@ -25,11 +25,32 @@
   # migration-operator ServiceAccount token.
   #
   # NOTE for upgrades: ansible-operator v1.30 (build/Dockerfile) marks only the
-  # snake_cased top-level variables unsafe -- it does not cover the raw
-  # _migration_openshift_io_migrationcontroller[_spec] objects. Templates must
-  # therefore read ordinary variables rather than those raw objects; see the
-  # comment in templates/velero.yml.j2.
+  # top-level variables unsafe -- it does not cover the raw
+  # _migration_openshift_io_migrationcontroller[_spec] objects, which are added
+  # to the parameter set after markUnsafe has run. Referencing one of those
+  # objects from a template is remote code execution: on the ansible-core
+  # versions this operator ships (2.15, 2.16), resolving a variable templates
+  # its whole value, so reading one key evaluates every sibling key too. No
+  # template may name them; test_spec_injection.py enforces that.
   markUnsafe: true
+
+  # Why parameters are NOT snake_cased. MapToSnake recurses into nested mapping
+  # keys and treats '-' as a separator, so the documented node selector
+  # node-role.kubernetes.io/worker would arrive as
+  # node_role.kubernetes.io/worker and match no nodes. Turning the conversion
+  # off is what lets daemonset_node_selector be read as an ordinary
+  # markUnsafe-covered variable instead of off the raw spec object above.
+  #
+  # This is safe to turn off here because the conversion is already a no-op for
+  # this operator: every one of the 78 variables in
+  # roles/migrationcontroller/defaults/main.yml is already snake_case, and the
+  # CR API is documented in snake_case throughout, so MapToSnake renames
+  # nothing a CR would legitimately set.
+  #
+  # Note markUnsafe marks map *values* but not map *keys*, so a key containing
+  # Jinja would still be evaluated. The CRD constrains the keys and values of
+  # daemonset_node_selector to exclude braces for that reason.
+  snakeCaseParameters: false
 
   # vars are merged into the parameter set *after* the spec, so this is the one
   # place a variable can be made non-overridable by a CR. Only variables that

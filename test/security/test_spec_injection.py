@@ -99,56 +99,54 @@ class RoleTest(unittest.TestCase):
             "tasks/main.yml must refuse to run outside the CR's namespace",
         )
 
-    # ansible-operator v1.30 applies markUnsafe only to the snake_cased
-    # top-level variables, not to _<group>_<kind>[_spec]. A template that reads
-    # those raw objects re-opens Jinja evaluation of tenant input, so each read
-    # needs its own justification.
-    #
-    # velero.yml.j2 reads spec.daemonset_node_selector raw because MapToSnake
-    # rewrites nested mapping keys and would break the documented
-    # node-role.kubernetes.io/worker selector. It is safe only because the CRD
-    # forbids braces in that field's keys and values, which CRDTest below
-    # enforces, and because Ansible templates lazily per subtree so no sibling
-    # field is evaluated.
-    AUDITED_RAW_READS = {
-        "velero.yml.j2": {"daemonset_node_selector"},
-    }
-
-    def test_raw_spec_reads_are_audited(self):
-        raw = re.compile(
-            r"_migration_openshift_io_migrationcontroller(?:_spec)?\.(\w+)")
+    def test_no_template_reads_the_raw_cr_object(self):
+        # makeParameters adds _<group>_<kind>[_spec] *after* markUnsafe has
+        # run, so those objects carry tenant input with Jinja intact. On the
+        # ansible-core versions this operator ships (2.15, 2.16) resolving a
+        # variable templates its entire value, so naming even one key of the
+        # raw object evaluates every sibling key -- remote code execution in
+        # the operator pod. There is no safe read: use ordinary variables.
         for path in sorted((ROLE / "templates").glob("*.j2")):
             source = re.sub(r"\{#.*?#\}", "", path.read_text(), flags=re.S)
-            fields = set(raw.findall(source))
-            bare = "_migration_openshift_io_migrationcontroller" in re.sub(
-                raw, "", source)
             with self.subTest(template=path.name):
-                self.assertFalse(
-                    bare, "raw CR object used without naming a specific field")
-                self.assertEqual(
-                    fields,
-                    self.AUDITED_RAW_READS.get(path.name, set()),
-                    "raw CR object read is not in AUDITED_RAW_READS; it is not "
-                    "covered by markUnsafe, so it needs a CRD constraint first",
+                self.assertNotIn(
+                    "_migration_openshift_io_migrationcontroller",
+                    source,
+                    "template reads the raw CR object, which markUnsafe does "
+                    "not cover; read the ordinary variable instead",
                 )
 
-    def test_audited_raw_reads_are_constrained_by_the_crd(self):
+    def test_nested_keys_are_not_snake_cased(self):
+        # Reading daemonset_node_selector as an ordinary variable is only
+        # correct with the conversion off: MapToSnake recurses into nested
+        # mapping keys and treats '-' as a separator, so the documented
+        # node-role.kubernetes.io/worker selector would arrive renamed.
+        self.assertIs(watch().get("snakeCaseParameters"), False)
+
+    def test_conversion_is_a_no_op_for_every_role_variable(self):
+        # snakeCaseParameters: false only stays safe while the role's own
+        # variables are already snake_case; a camelCase default added later
+        # would silently stop being settable from the CR.
+        for name in defaults():
+            with self.subTest(variable=name):
+                self.assertEqual(
+                    name,
+                    name.lower(),
+                    f"{name} is not snake_case; with snakeCaseParameters: false "
+                    "it is no longer reachable from the CR spec",
+                )
+
+    def test_selector_keys_cannot_carry_jinja(self):
+        # markUnsafe marks the values of a nested map but not its keys, so the
+        # CRD is what keeps Jinja out of the keys.
         crd = yaml.safe_load(
             (BUNDLE / "migrationcontroller.crd.yaml").read_text())
-        props = crd["spec"]["versions"][0]["schema"]["openAPIV3Schema"][
-            "properties"]["spec"]["properties"]
-        for fields in self.AUDITED_RAW_READS.values():
-            for field in fields:
-                with self.subTest(field=field):
-                    schema = props[field]
-                    # values may not contain Jinja delimiters
-                    self.assertEqual(
-                        schema["additionalProperties"]["pattern"], "^[^{}]*$")
-                    # neither may keys
-                    rules = " ".join(
-                        r["rule"] for r in schema["x-kubernetes-validations"])
-                    self.assertIn("!k.contains('{')", rules)
-                    self.assertIn("!k.contains('}')", rules)
+        schema = crd["spec"]["versions"][0]["schema"]["openAPIV3Schema"][
+            "properties"]["spec"]["properties"]["daemonset_node_selector"]
+        self.assertEqual(schema["additionalProperties"]["pattern"], "^[^{}]*$")
+        rules = " ".join(r["rule"] for r in schema["x-kubernetes-validations"])
+        self.assertIn("!k.contains('{')", rules)
+        self.assertIn("!k.contains('}')", rules)
 
 
 class CRDTest(unittest.TestCase):

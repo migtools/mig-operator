@@ -72,15 +72,13 @@ spec:
               # Documented, supported settings. These stay configurable; the
               # declarations only pin down their types, which the schemaless
               # spec previously left unchecked.
-              # Read from the raw CR object rather than the snake_cased
-              # variable, because ansible-operator's MapToSnake rewrites nested
-              # mapping keys and would turn the documented selector
-              # node-role.kubernetes.io/worker into node_role.kubernetes.io/worker.
-              # The raw object is not covered by markUnsafe in v1.30, so the
-              # constraints here are what make reading it safe: braces are
-              # excluded from both keys and values, which removes every Jinja
-              # delimiter ({{, {%, {#). Ansible templates lazily per subtree, so
-              # reading this field does not evaluate any sibling spec field.
+              # The keys of this map reach the role unchanged because
+              # watches.yaml sets snakeCaseParameters: false; MapToSnake would
+              # otherwise rewrite the documented selector
+              # node-role.kubernetes.io/worker to node_role.kubernetes.io/worker.
+              # markUnsafe covers the values of a nested map but not its keys,
+              # so braces are excluded from the keys here, which removes every
+              # Jinja delimiter ({{, {%, {#) from the part markUnsafe misses.
               daemonset_node_selector:
                 description: |-
                   Node selector applied to the Velero/restic DaemonSet. Keys and

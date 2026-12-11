@@ -128,25 +128,59 @@ class InjectionTest(unittest.TestCase):
 
 
 class NodeSelectorTest(unittest.TestCase):
-    """The documented selector must survive to the rendered DaemonSet config."""
+    """The documented selector must survive, and must stay inert.
+
+    These go through real Ansible rather than the Jinja harness: AnsibleUnsafe
+    and lookup evaluation only exist there, and the regression this guards
+    against -- a template reading the raw CR object again -- is invisible to
+    plain Jinja.
+    """
 
     # docs/usage/1.md:224-229
     DOCUMENTED = {"node-role.kubernetes.io/worker": ""}
 
-    def test_documented_selector_keys_are_preserved(self):
-        obj = render.render(
+    def velero(self, spec, **pinned):
+        return render.render_with_ansible(
             "velero.yml.j2",
-            _migration_openshift_io_migrationcontroller_spec={
-                "daemonset_node_selector": self.DOCUMENTED},
-        )
-        selector = obj["spec"]["configuration"]["nodeAgent"]["podConfig"]["nodeSelector"]
-        self.assertEqual(selector, self.DOCUMENTED)
-        self.assertIn("node-role.kubernetes.io/worker", selector)
+            render.runner_parameters(
+                dict(render.base_vars(), **spec), **pinned))
+
+    def selector(self, obj):
+        return obj["spec"]["configuration"]["nodeAgent"]["podConfig"].get(
+            "nodeSelector")
+
+    def test_documented_selector_keys_are_preserved(self):
+        obj = self.velero({"daemonset_node_selector": self.DOCUMENTED})
+        self.assertEqual(self.selector(obj), self.DOCUMENTED)
 
     def test_selector_is_omitted_when_unset(self):
-        obj = render.render("velero.yml.j2")
-        pod_config = obj["spec"]["configuration"]["nodeAgent"]["podConfig"]
-        self.assertNotIn("nodeSelector", pod_config)
+        self.assertIsNone(self.selector(self.velero({})))
+
+    def test_sibling_spec_keys_are_not_evaluated(self):
+        # Resolving a variable templates its whole value on the ansible-core
+        # versions this operator ships, so if any template named the raw spec
+        # object this lookup would run even though it is not the selector.
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp, "FIRED")
+            obj = self.velero({
+                "daemonset_node_selector": self.DOCUMENTED,
+                "some_other_setting":
+                    "{{ lookup('pipe', 'touch %s') }}" % marker,
+            })
+            self.assertFalse(
+                marker.exists(),
+                "a Jinja expression in a sibling spec key was evaluated; a "
+                "template is reading the raw CR object")
+        self.assertEqual(self.selector(obj), self.DOCUMENTED)
+
+    def test_a_jinja_selector_value_is_not_evaluated(self):
+        # markUnsafe covers the values of the ordinary variable.
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp, "FIRED")
+            payload = "{{ lookup('pipe', 'touch %s') }}" % marker
+            obj = self.velero({"daemonset_node_selector": {"disktype": payload}})
+            self.assertFalse(marker.exists(), "a selector value was evaluated")
+        self.assertEqual(self.selector(obj), {"disktype": payload})
 
 
 class EmptyListTest(unittest.TestCase):

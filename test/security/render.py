@@ -94,3 +94,77 @@ def render(template, **overrides):
 
 def render_text(template, **overrides):
     return environment().get_template(template).render(**base_vars(**overrides))
+
+
+def mark_unsafe(value):
+    """Mirror ansible-operator v1.30's markUnsafe, quirks included.
+
+    Note what it does *not* do: map keys are left alone, and a list is rebuilt
+    from a nil slice so an empty one encodes as null rather than [].
+    """
+    if isinstance(value, list):
+        return [mark_unsafe(v) for v in value] or None
+    if isinstance(value, dict):
+        return {key: mark_unsafe(v) for key, v in value.items()}
+    if isinstance(value, str):
+        return {"__ansible_unsafe": value}
+    return value
+
+
+def runner_parameters(spec, **pinned):
+    """What makeParameters() hands the role, for a given CR spec.
+
+    watches.yaml sets snakeCaseParameters: false, so spec keys are copied
+    verbatim. markUnsafe is applied to that copy only -- the raw
+    _<group>_<kind>[_spec] objects are added afterwards and keep their Jinja,
+    which is why no template may read them. watches.yaml vars: merge last.
+    """
+    watch = yaml.safe_load((ROOT / "watches.yaml").read_text())[0]
+    if watch.get("snakeCaseParameters") is not False:
+        # Deliberately not reimplemented here: a second copy of MapToSnake
+        # could drift from the Go one and make these tests lie. If the flag is
+        # ever turned back on, this harness no longer models the operator and
+        # the key-preservation assertions below are meaningless.
+        raise AssertionError(
+            "watches.yaml no longer sets snakeCaseParameters: false; this "
+            "harness only models the conversion being off")
+    parameters = {key: mark_unsafe(value) for key, value in spec.items()}
+    parameters["ansible_operator_meta"] = {
+        "namespace": "openshift-migration", "name": "migration-controller"}
+    parameters["_migration_openshift_io_migrationcontroller"] = {"spec": spec}
+    parameters["_migration_openshift_io_migrationcontroller_spec"] = spec
+    parameters.update(pinned)
+    return parameters
+
+
+def render_with_ansible(template, parameters):
+    """Render through real Ansible, the way tasks/main.yml does.
+
+    The Jinja harness above cannot see lookup evaluation or AnsibleUnsafe, so
+    anything asserting that tenant input stays inert has to come through here.
+    """
+    import subprocess
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        (work / "templates").symlink_to(TEMPLATES)
+        out = work / "rendered.yaml"
+        play = [{
+            "hosts": "localhost",
+            "connection": "local",
+            "gather_facts": False,
+            "tasks": [{"copy": {"content": "{{ lookup('template', '%s') }}" % template,
+                                "dest": str(out)}}],
+        }]
+        (work / "play.yml").write_text(yaml.safe_dump(play))
+        variables = work / "vars.json"
+        variables.write_text(json.dumps(parameters))
+        result = subprocess.run(
+            ["ansible-playbook", "-i", "localhost,", str(work / "play.yml"),
+             "-e", "@" + str(variables)],
+            capture_output=True, text=True, cwd=tmp)
+        if result.returncode != 0:
+            raise AssertionError(result.stdout + result.stderr)
+        docs = [d for d in yaml.safe_load_all(out.read_text()) if d is not None]
+        return docs[0] if len(docs) == 1 else docs

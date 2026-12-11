@@ -89,19 +89,14 @@ spec:
       podConfig:
         labels:
           app.kubernetes.io/part-of: openshift-migration
-{# SECURITY: this reads the raw CR object on purpose. The snake_cased        #}
-{# variable cannot be used: MapToSnake rewrites nested mapping keys, so the  #}
-{# documented selector node-role.kubernetes.io/worker arrives as             #}
-{# node_role.kubernetes.io/worker and matches no nodes.                      #}
-{#                                                                           #}
-{# ansible-operator v1.30 applies markUnsafe before it adds                  #}
-{# _migration_openshift_io_migrationcontroller_spec, so this object is NOT   #}
-{# marked unsafe. What makes the read safe is the CRD: daemonset_node_selector#}
-{# is declared as a string map whose keys and values may not contain braces, #}
-{# which removes every Jinja delimiter. Ansible templates lazily per subtree,#}
-{# so naming this field does not evaluate any sibling spec field.            #}
-{% if _migration_openshift_io_migrationcontroller_spec.daemonset_node_selector is defined %}
-        nodeSelector: {{ _migration_openshift_io_migrationcontroller_spec.daemonset_node_selector | to_yaml }}
+{# SECURITY: read the ordinary variable, never                               #}
+{# _migration_openshift_io_migrationcontroller_spec. That raw object is      #}
+{# added after markUnsafe runs, and resolving a variable templates its whole #}
+{# value on the ansible-core versions this operator ships, so naming it      #}
+{# would evaluate Jinja in every sibling spec key. The keys of this variable #}
+{# survive intact because watches.yaml sets snakeCaseParameters: false.      #}
+{% if daemonset_node_selector is defined %}
+        nodeSelector: {{ daemonset_node_selector | default({}, true) | to_json }}
 {% endif %}
         resourceAllocations:
 {% if restic_requests_cpu is defined or restic_requests_memory is defined %}
