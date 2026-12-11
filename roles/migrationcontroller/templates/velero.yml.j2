@@ -85,7 +85,17 @@ spec:
 {% endif %}
       enable: true
       timeout: {{ restic_timeout | string | to_json }}
-      supplementalGroups: {{ restic_supplemental_groups | default([], true) | to_json }}
+{# The DPA field is an integer array, but the quick view documents this      #}
+{# setting as a string, and before serialisation was added a string form     #}
+{# such as "[1000]" happened to work because the unquoted render was         #}
+{# re-parsed as YAML. Serialising a value can no longer change its type, so  #}
+{# the string form is parsed explicitly. Both forms, and a null from         #}
+{# markUnsafe, end up as a list of ints.                                     #}
+{% set restic_groups = restic_supplemental_groups | default([], true) %}
+{% if restic_groups is string %}
+{%   set restic_groups = restic_groups.replace('[', '').replace(']', '').split(',') %}
+{% endif %}
+      supplementalGroups: {{ restic_groups | map('string') | map('trim') | select | map('int') | list | to_json }}
       podConfig:
         labels:
           app.kubernetes.io/part-of: openshift-migration

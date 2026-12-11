@@ -81,7 +81,7 @@ See full doc [here](./AlternativeCAMTopologies.md#component_configuration)
 | restic_limits_cpu          | string  | Restic Pod cpu limits          |
 | restic_limits_memory       | string  | Restic Pod memory limits       |
 | restic_timeout             | string  | Restic timeout                 |
-| restic_supplemental_groups | string  | Restic Pod supplemental groups |
+| restic_supplemental_groups | list or string  | Restic Pod supplemental groups, as a list of numeric group IDs (`[1000, 2000]`) or a string of comma-separated IDs (`"1000,2000"`) |
 
 ## Migration Limits
 

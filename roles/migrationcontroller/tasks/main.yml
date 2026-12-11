@@ -27,6 +27,21 @@
     quiet: true
   when: ansible_operator_meta is defined
 
+# templates/velero.yml.j2 parses this into the integer array the DPA requires.
+# Jinja's int filter returns 0 for anything it cannot parse, and group 0 is
+# root, so refuse the value here rather than quietly granting it.
+- name: "Assert restic_supplemental_groups holds only group IDs"
+  ansible.builtin.assert:
+    that:
+      # 'is match' rather than regex_search: a conditional must evaluate to a
+      # boolean, and regex_search returns the matched text.
+      - restic_supplemental_groups | default([], true) | string is match('^[][0-9,\s]*$')
+    fail_msg: >-
+      restic_supplemental_groups must be a list of numeric group IDs, or a
+      string of comma-separated group IDs; got
+      {{ restic_supplemental_groups }}.
+    quiet: true
+
 - k8s:
     state: "present"
     definition: "{{ lookup('template', 'mig-cluster-config.yml.j2') }}"
