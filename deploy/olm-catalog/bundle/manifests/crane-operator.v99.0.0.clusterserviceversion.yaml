@@ -340,18 +340,36 @@ spec:
           - oauthclients
           verbs:
           - '*'
+        # The role creates/labels its own namespace
+        # (templates/monitoring-namespace-label.yml.j2) and reads the
+        # openshift-config namespace (tasks/main.yml). It never deletes a
+        # namespace, so '*' -- which includes cluster-wide delete and
+        # deletecollection -- is more than it needs.
         - apiGroups:
           - ""
           resources:
           - namespaces
           verbs:
-          - '*'
+          - create
+          - get
+          - list
+          - watch
+          - patch
+          - update
         - apiGroups:
           - config.openshift.io
           resources:
           - infrastructures
           verbs:
           - get
+        # rsync-anyuid is the only SecurityContextConstraints object this
+        # operator manages (templates/custom-rsync-anyuid.yml.j2), and it is a
+        # cluster-scoped object that grants RunAsAny UID/GID and
+        # allowPrivilegeEscalation, so the mutating verbs are restricted to it
+        # by name. create/list/watch cannot carry resourceNames and stay in the
+        # rule below. 'edit' was dropped: it is not a Kubernetes verb and
+        # granted nothing. 'update' was added, which 'edit' was presumably
+        # meant to express.
         - apiGroups:
           - security.openshift.io
           resources:
@@ -359,10 +377,17 @@ spec:
           verbs:
           - create
           - list
-          - get
           - watch
-          - edit
+        - apiGroups:
+          - security.openshift.io
+          resources:
+          - securitycontextconstraints
+          resourceNames:
+          - rsync-anyuid
+          verbs:
+          - get
           - patch
+          - update
           - delete
         - apiGroups:
           - cdi.kubevirt.io
