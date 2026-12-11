@@ -89,8 +89,15 @@ spec:
       podConfig:
         labels:
           app.kubernetes.io/part-of: openshift-migration
-{% if _migration_openshift_io_migrationcontroller_spec.daemonset_node_selector is defined %}
-        nodeSelector: {{ _migration_openshift_io_migrationcontroller_spec.daemonset_node_selector | to_yaml }}
+{# SECURITY: read the ordinary variable rather than                          #}
+{# _migration_openshift_io_migrationcontroller_spec. ansible-operator v1.30  #}
+{# applies markUnsafe only to the snake_cased top-level variables, so Jinja  #}
+{# embedded in the raw spec object is still evaluated -- a nested value such #}
+{# as {{ lookup('pipe', ...) }} would run inside the operator pod. The       #}
+{# snake_cased variable carries the same spec.daemonset_node_selector value  #}
+{# and is covered by markUnsafe in watches.yaml.                             #}
+{% if daemonset_node_selector is defined %}
+        nodeSelector: {{ daemonset_node_selector | to_yaml }}
 {% endif %}
         resourceAllocations:
 {% if restic_requests_cpu is defined or restic_requests_memory is defined %}
