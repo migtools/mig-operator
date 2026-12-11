@@ -5,3 +5,50 @@
   role: /opt/ansible/roles/migrationcontroller
   reconcilePeriod: 30m
   manageStatus: True
+
+  # SECURITY -- do not remove either setting below without reading this comment.
+  #
+  # ansible-operator hands every key of the CR spec to the role as an Ansible
+  # extra-var. Extra-vars are the highest-precedence source in Ansible: they
+  # outrank role defaults/, role vars/ AND set_fact. Because the
+  # MigrationController CRD has no OpenAPI schema, a CR author can therefore set
+  # any variable the role consumes, and renaming a variable or recomputing it
+  # with set_fact does not help -- the new name is reachable from the spec too.
+  # The only two mechanisms that do work are the CRD schema (see
+  # deploy/olm-catalog/bundle/manifests/migrationcontroller.crd.yaml) and the
+  # keys below.
+
+  # markUnsafe wraps spec string values as AnsibleUnsafe so Jinja inside them is
+  # never evaluated. It defaults to false. Without it a spec value such as
+  # "{{ lookup('pipe', '...') }}" on any variable the role renders runs
+  # arbitrary commands inside the operator pod, which holds the
+  # migration-operator ServiceAccount token.
+  #
+  # NOTE for upgrades: ansible-operator v1.30 (build/Dockerfile) marks only the
+  # snake_cased top-level variables unsafe -- it does not cover the raw
+  # _migration_openshift_io_migrationcontroller[_spec] objects. Templates must
+  # therefore read ordinary variables rather than those raw objects; see the
+  # comment in templates/velero.yml.j2.
+  markUnsafe: true
+
+  # vars are merged into the parameter set *after* the spec, so this is the one
+  # place a variable can be made non-overridable by a CR. Only variables that
+  # are not part of the documented CR API belong here -- the knobs listed in
+  # docs/usage/MigrationControllerConfigQuickView.md stay settable and are
+  # type-constrained in the CRD instead.
+  vars:
+    # mig_namespace selects the namespace of ~20 templated objects, is
+    # interpolated into the users list of the cluster-scoped rsync-anyuid SCC,
+    # and names the Namespace object that gets PodSecurity enforce=privileged.
+    # ansible_operator_meta is written after the spec merge, so unlike
+    # mig_namespace it cannot be influenced by the CR.
+    mig_namespace: "{{ ansible_operator_meta.namespace }}"
+    # Images whose Pods run under the near-cluster-admin migration-controller
+    # ServiceAccount, or which execute user-supplied content. None of these are
+    # part of the documented CR API; they come from RELATED_IMAGE_* so that
+    # disconnected installs stay digest-pinned, which a spec override defeats.
+    mig_controller_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_CONTROLLER') }}"
+    mig_log_reader_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_LOG_READER') }}"
+    mig_ui_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_UI') }}"
+    hook_runner_image_fqin: "{{ lookup('env', 'RELATED_IMAGE_HOOK_RUNNER') }}"
+    mtc_velero_plugin_fqin: "{{ lookup('env', 'RELATED_IMAGE_PLUGIN_FOR_MTC') }}"

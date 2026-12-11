@@ -39,7 +39,86 @@ spec:
             description: MigrationController defines the desired state
               of MigrationController
             type: object
+            # SECURITY: every key of this spec reaches the Ansible role as an
+            # extra-var, the highest-precedence variable source in Ansible, so
+            # the schema is the only field control available to this operator.
+            # x-kubernetes-preserve-unknown-fields is retained because the
+            # supported knobs in docs/usage/MigrationControllerConfigQuickView.md
+            # are not all enumerated here yet, but note that CEL cannot see
+            # fields it does not know about ("Unknown data preserved in custom
+            # resources via x-kubernetes-preserve-unknown-fields is not
+            # accessible in CEL expressions"). The variables below are declared
+            # explicitly so the rule at the end of this block can reject them.
             x-kubernetes-preserve-unknown-fields: true
+            properties:
+              # Not part of the documented CR API. mig_namespace selects the
+              # namespace of ~20 templated objects, is interpolated into the
+              # users list of the cluster-scoped rsync-anyuid SCC, and names the
+              # Namespace that gets PodSecurity enforce=privileged. The image
+              # variables below run under the migration-controller ServiceAccount
+              # or execute user-supplied content. All are pinned in watches.yaml.
+              mig_namespace:
+                type: string
+              mig_controller_image_fqin:
+                type: string
+              mig_log_reader_image_fqin:
+                type: string
+              mig_ui_image_fqin:
+                type: string
+              hook_runner_image_fqin:
+                type: string
+              mtc_velero_plugin_fqin:
+                type: string
+              # Documented, supported settings. These stay configurable; the
+              # declarations only pin down their types, which the schemaless
+              # spec previously left unchecked.
+              migration_rsync_privileged:
+                type: boolean
+              migration_rsync_super_privileged:
+                type: boolean
+              migration_velero:
+                type: boolean
+              migration_controller:
+                type: boolean
+              migration_ui:
+                type: boolean
+              migration_log_reader:
+                type: boolean
+              disable_image_migration:
+                type: boolean
+              disable_pv_migration:
+                type: boolean
+              enable_dvm_pv_resizing:
+                type: boolean
+              migration_registry_image_fqin:
+                type: string
+              migration_stage_image_fqin:
+                type: string
+              rsync_transfer_image_fqin:
+                type: string
+              oadp_velero_image_fqin:
+                type: string
+              oadp_openshift_plugin_fqin:
+                type: string
+              oadp_restic_restore_helper_fqin:
+                type: string
+              oadp_aws_plugin_fqin:
+                type: string
+              oadp_azure_plugin_fqin:
+                type: string
+              oadp_gcp_plugin_fqin:
+                type: string
+            x-kubernetes-validations:
+            - message: >-
+                mig_namespace and the migration-controller, log-reader, UI,
+                hook-runner and velero-plugin image variables are operator
+                configuration, not CR configuration. They are supplied to the
+                operator through its Deployment environment (WATCH_NAMESPACE and
+                RELATED_IMAGE_*) and cannot be set on a MigrationController.
+              rule: >-
+                !has(self.mig_namespace) && !has(self.mig_controller_image_fqin) &&
+                !has(self.mig_log_reader_image_fqin) && !has(self.mig_ui_image_fqin) &&
+                !has(self.hook_runner_image_fqin) && !has(self.mtc_velero_plugin_fqin)
           status:
             description: MigrationControllerStatus defines the observed state
               of MigrationController

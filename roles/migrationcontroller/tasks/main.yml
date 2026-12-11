@@ -1,4 +1,32 @@
 ---
+# SECURITY: tripwire for the namespace-retargeting path. mig_namespace selects
+# the namespace of ~20 templated objects, the subject of the cluster-scoped
+# rsync-anyuid SCC (templates/custom-rsync-anyuid.yml.j2) and the Namespace
+# that gets PodSecurity enforce=privileged
+# (templates/monitoring-namespace-label.yml.j2). The CRD schema and the
+# watches.yaml vars: pin should both have prevented a CR from setting it, so
+# reaching this assert means one of those controls is missing or stale.
+#
+# This check cannot be replaced by recomputing mig_namespace with set_fact:
+# extra-vars from the CR spec outrank set_fact, and they outrank it under any
+# new variable name too, so there is nothing to recompute into.
+#
+# ansible_operator_meta is written by ansible-operator after the spec is merged
+# into the parameter set, so it cannot be influenced by the CR. The guard is
+# skipped when the role runs outside the operator (molecule), where
+# ansible_operator_meta is not defined.
+- name: "Assert the role is confined to the namespace of the reconciled CR"
+  ansible.builtin.assert:
+    that:
+      - mig_namespace == ansible_operator_meta.namespace
+    fail_msg: >-
+      Refusing to reconcile: mig_namespace ({{ mig_namespace }}) does not match
+      the namespace of the MigrationController CR
+      ({{ ansible_operator_meta.namespace }}). mig_namespace is operator
+      configuration and must not be set on the CR.
+    quiet: true
+  when: ansible_operator_meta is defined
+
 - k8s:
     state: "present"
     definition: "{{ lookup('template', 'mig-cluster-config.yml.j2') }}"
