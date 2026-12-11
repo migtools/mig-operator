@@ -8,6 +8,30 @@ The custom resource can be edited by running:
 oc edit migrationcontroller migration-controller -n openshift-migration
 ```
 
+> **Settings reserved to the operator.** `mig_namespace`,
+> `mig_controller_image_fqin`, `mig_log_reader_image_fqin`,
+> `mig_ui_image_fqin`, `hook_runner_image_fqin` and `mtc_velero_plugin_fqin`
+> are supplied to the operator through its Deployment environment
+> (`WATCH_NAMESPACE` and `RELATED_IMAGE_*`) and are rejected by the API server
+> if set on a MigrationController. `mig_namespace` selects the namespace of
+> every object the operator creates, the subject of the cluster-scoped
+> `rsync-anyuid` SCC, and the Namespace that gets PodSecurity
+> `enforce=privileged`; the images listed run under the `migration-controller`
+> ServiceAccount or execute user-supplied content. None of them were ever
+> documented as CR settings. Every option in the tables below remains
+> configurable.
+>
+> Values in the CR spec are also no longer evaluated as Jinja templates, so a
+> setting containing `{{ ... }}` is now taken literally rather than rendered
+> inside the operator pod.
+>
+> Cluster administrators should keep `openshift-migration` a namespace that no
+> untrusted user holds `edit` or `admin` in. OLMv0 extends namespace-scoped
+> `edit`/`admin` to operator CRs cluster-wide
+> ([RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)),
+> so the only thing confining this CR today is `WATCH_NAMESPACE` plus the
+> OwnNamespace-only install mode in the CSV.
+
 ## Adjusting Migration Controller Pod Limits
 
 |           Variable           	|  Type  	| Required? 	| Default 	|                Description               	|   	|
