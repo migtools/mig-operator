@@ -7,7 +7,7 @@ metadata:
     controller-tools.k8s.io: "1.0"
     app.kubernetes.io/part-of: openshift-migration
   name: discovery
-  namespace: {{ mig_namespace }}
+  namespace: {{ mig_namespace | to_json }}
 spec:
   ports:
   - port: 80
@@ -24,7 +24,7 @@ metadata:
     control-plane: controller-manager
     controller-tools.k8s.io: "1.0"
   name: discovery
-  namespace: {{ mig_namespace }}
+  namespace: {{ mig_namespace | to_json }}
 spec:
   to:
     kind: Service

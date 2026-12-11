@@ -57,29 +57,39 @@
 - set_fact: log_reader_state="present"
   when: migration_log_reader
 
+# markUnsafe (watches.yaml) rebuilds every list in the CR spec from a nil
+# slice in ansible-operator v1.30, so a spec that sets a list to [] delivers
+# null to the role rather than an empty list. The default() below normalises
+# that once, and the tasks after it read all_excluded_resources -- which is
+# always a list -- rather than excluded_resources, which may be null.
+#
+# Note the normalisation has to happen where the value is *read*: a set_fact
+# that reassigns excluded_resources itself would have no effect, because a CR
+# spec key arrives as an extra-var and extra-vars outrank set_fact.
+# See test/security/test_spec_values.py::EmptyListTest.
 - set_fact:
-    all_excluded_resources: "{{ excluded_resources }}"
+    all_excluded_resources: "{{ excluded_resources | default([], true) }}"
 
 - set_fact:
     all_excluded_resources: "{{ all_excluded_resources + ['imagestreams'] }}"
-  when: disable_image_migration|bool and 'imagestreams' not in excluded_resources
+  when: disable_image_migration|bool and 'imagestreams' not in all_excluded_resources
 
 - set_fact:
     all_excluded_resources: "{{ all_excluded_resources + ['imagestreamtags'] }}"
-  when: disable_image_migration|bool and 'imagestreamtags' not in excluded_resources
+  when: disable_image_migration|bool and 'imagestreamtags' not in all_excluded_resources
 
 - set_fact:
     all_excluded_resources: "{{ all_excluded_resources + ['persistentvolumes'] }}"
-  when: disable_pv_migration|bool and 'persistentvolumes' not in excluded_resources
+  when: disable_pv_migration|bool and 'persistentvolumes' not in all_excluded_resources
 
 - set_fact:
     all_excluded_resources: "{{ all_excluded_resources + ['persistentvolumeclaims'] }}"
-  when: disable_pv_migration|bool and 'persistentvolumeclaims' not in excluded_resources
+  when: disable_pv_migration|bool and 'persistentvolumeclaims' not in all_excluded_resources
 
 - set_fact:
     all_excluded_resources: "{{ all_excluded_resources + [item] }}"
-  with_items: "{{ additional_excluded_resources }}"
-  when: additional_excluded_resources is defined and item is not in excluded_resources
+  with_items: "{{ additional_excluded_resources | default([], true) }}"
+  when: item is not in all_excluded_resources
 
 - name: "Check for existing velero controller from MTC <1.7.0"
   k8s_facts:

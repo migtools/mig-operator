@@ -99,17 +99,56 @@ class RoleTest(unittest.TestCase):
             "tasks/main.yml must refuse to run outside the CR's namespace",
         )
 
-    def test_templates_do_not_read_the_raw_spec(self):
-        # ansible-operator v1.30 applies markUnsafe only to the snake_cased
-        # top-level variables, not to _<group>_<kind>[_spec]. A template that
-        # reads those raw objects re-opens Jinja evaluation of tenant input.
-        raw = re.compile(r"_migration_openshift_io_migrationcontroller")
-        offenders = [
-            path.name
-            for path in sorted((ROLE / "templates").glob("*.j2"))
-            if raw.search(re.sub(r"\{#.*?#\}", "", path.read_text(), flags=re.S))
-        ]
-        self.assertEqual(offenders, [], f"templates reading the raw CR object: {offenders}")
+    # ansible-operator v1.30 applies markUnsafe only to the snake_cased
+    # top-level variables, not to _<group>_<kind>[_spec]. A template that reads
+    # those raw objects re-opens Jinja evaluation of tenant input, so each read
+    # needs its own justification.
+    #
+    # velero.yml.j2 reads spec.daemonset_node_selector raw because MapToSnake
+    # rewrites nested mapping keys and would break the documented
+    # node-role.kubernetes.io/worker selector. It is safe only because the CRD
+    # forbids braces in that field's keys and values, which CRDTest below
+    # enforces, and because Ansible templates lazily per subtree so no sibling
+    # field is evaluated.
+    AUDITED_RAW_READS = {
+        "velero.yml.j2": {"daemonset_node_selector"},
+    }
+
+    def test_raw_spec_reads_are_audited(self):
+        raw = re.compile(
+            r"_migration_openshift_io_migrationcontroller(?:_spec)?\.(\w+)")
+        for path in sorted((ROLE / "templates").glob("*.j2")):
+            source = re.sub(r"\{#.*?#\}", "", path.read_text(), flags=re.S)
+            fields = set(raw.findall(source))
+            bare = "_migration_openshift_io_migrationcontroller" in re.sub(
+                raw, "", source)
+            with self.subTest(template=path.name):
+                self.assertFalse(
+                    bare, "raw CR object used without naming a specific field")
+                self.assertEqual(
+                    fields,
+                    self.AUDITED_RAW_READS.get(path.name, set()),
+                    "raw CR object read is not in AUDITED_RAW_READS; it is not "
+                    "covered by markUnsafe, so it needs a CRD constraint first",
+                )
+
+    def test_audited_raw_reads_are_constrained_by_the_crd(self):
+        crd = yaml.safe_load(
+            (BUNDLE / "migrationcontroller.crd.yaml").read_text())
+        props = crd["spec"]["versions"][0]["schema"]["openAPIV3Schema"][
+            "properties"]["spec"]["properties"]
+        for fields in self.AUDITED_RAW_READS.values():
+            for field in fields:
+                with self.subTest(field=field):
+                    schema = props[field]
+                    # values may not contain Jinja delimiters
+                    self.assertEqual(
+                        schema["additionalProperties"]["pattern"], "^[^{}]*$")
+                    # neither may keys
+                    rules = " ".join(
+                        r["rule"] for r in schema["x-kubernetes-validations"])
+                    self.assertIn("!k.contains('{')", rules)
+                    self.assertIn("!k.contains('}')", rules)
 
 
 class CRDTest(unittest.TestCase):

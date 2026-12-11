@@ -6,7 +6,7 @@ metadata:
     control-plane: controller-manager
     controller-tools.k8s.io: "1.0"
   name: controller-manager-service
-  namespace: {{ mig_namespace }}
+  namespace: {{ mig_namespace | to_json }}
 spec:
   ports:
   - port: 443
@@ -27,7 +27,7 @@ metadata:
     sidecar.jaegertracing.io/inject: "true"
 {% endif %}
   name: migration-controller
-  namespace: {{ mig_namespace }}
+  namespace: {{ mig_namespace | to_json }}
 spec:
   selector:
     matchLabels:
@@ -42,9 +42,9 @@ spec:
         control-plane: controller-manager
         app.kubernetes.io/part-of: openshift-migration
         controller-tools.k8s.io: "1.0"
-        controller_config_name: {{ controller_config_configmap.env | k8s_config_resource_name }}
-        cluster_config_name: {{ cluster_config_configmap.env | k8s_config_resource_name }}
-        webhook_secret_name: {{ webhook_secret.env | k8s_config_resource_name }}
+        controller_config_name: {{ controller_config_configmap.env | k8s_config_resource_name | to_json }}
+        cluster_config_name: {{ cluster_config_configmap.env | k8s_config_resource_name | to_json }}
+        webhook_secret_name: {{ webhook_secret.env | k8s_config_resource_name | to_json }}
     spec:
       serviceAccountName: migration-controller
       containers:
@@ -52,10 +52,10 @@ spec:
         - /manager
         env:
         - name: EXCLUDED_RESOURCES
-          value: {{ all_excluded_resources | join(',') }}
-{% if mig_pv_move_storageclasses|length >0 %}
+          value: {{ all_excluded_resources | join(',') | to_json }}
+{% if (mig_pv_move_storageclasses | default([], true)) | length > 0 %}
         - name: PV_MOVE_STORAGECLASSES
-          value: {{ mig_pv_move_storageclasses | join(',') }}
+          value: {{ (mig_pv_move_storageclasses | default([], true)) | join(',') | to_json }}
 {% endif %}
         - name: POD_NAMESPACE
           valueFrom:
@@ -66,24 +66,24 @@ spec:
         - name: SECRET_NAME
           value: webhook-server-secret
         - name: MIGRATION_REGISTRY_IMAGE
-          value: {{ migration_registry_image_fqin }}
+          value: {{ migration_registry_image_fqin | to_json }}
 {% if http_proxy|length >0 %}
         - name: HTTP_PROXY
-          value: {{ http_proxy }}
+          value: {{ http_proxy | to_json }}
 {% endif %}
 {% if https_proxy|length >0 %}
         - name: HTTPS_PROXY
-          value: {{ https_proxy }}
+          value: {{ https_proxy | to_json }}
 {% endif %}
 {% if no_proxy|length >0 %}
         - name: NO_PROXY
-          value: {{ no_proxy }}
+          value: {{ no_proxy | to_json }}
 {% endif %}
         envFrom:
         - configMapRef:
             name: migration-controller
-        image: {{ mig_controller_image_fqin }}
-        imagePullPolicy: "{{ image_pull_policy }}"
+        image: {{ mig_controller_image_fqin | to_json }}
+        imagePullPolicy: {{ image_pull_policy | string | to_json }}
         name: mtc
         ports:
         - containerPort: 9876
@@ -91,11 +91,11 @@ spec:
           protocol: TCP
         resources:
           limits:
-            cpu: {{ mig_controller_limits_cpu }}
-            memory: {{ mig_controller_limits_memory }}
+            cpu: {{ mig_controller_limits_cpu | to_json }}
+            memory: {{ mig_controller_limits_memory | to_json }}
           requests:
-            cpu: {{ mig_controller_requests_cpu }}
-            memory: {{ mig_controller_requests_memory }}
+            cpu: {{ mig_controller_requests_cpu | to_json }}
+            memory: {{ mig_controller_requests_memory | to_json }}
         volumeMounts:
         - mountPath: /tmp/cert
           name: cert
@@ -113,21 +113,21 @@ spec:
           value: webhook-server-secret
 {% if http_proxy|length >0 %}
         - name: HTTP_PROXY
-          value: {{ http_proxy }}
+          value: {{ http_proxy | to_json }}
 {% endif %}
 {% if https_proxy|length >0 %}
         - name: HTTPS_PROXY
-          value: {{ https_proxy }}
+          value: {{ https_proxy | to_json }}
 {% endif %}
 {% if no_proxy|length >0 %}
         - name: NO_PROXY
-          value: {{ no_proxy }}
+          value: {{ no_proxy | to_json }}
 {% endif %}
         envFrom:
         - configMapRef:
             name: migration-controller
-        image: {{ mig_controller_image_fqin }}
-        imagePullPolicy: "{{ image_pull_policy }}"
+        image: {{ mig_controller_image_fqin | to_json }}
+        imagePullPolicy: {{ image_pull_policy | string | to_json }}
         name: discovery
         ports:
         - name: api
@@ -136,13 +136,13 @@ spec:
           protocol: TCP
         resources:
           limits:
-            cpu: {{ mig_controller_limits_cpu }}
-            memory: {{ mig_controller_limits_memory }}
+            cpu: {{ mig_controller_limits_cpu | to_json }}
+            memory: {{ mig_controller_limits_memory | to_json }}
           requests:
-            cpu: {{ mig_controller_requests_cpu }}
-            memory: {{ mig_controller_requests_memory }}
+            cpu: {{ mig_controller_requests_cpu | to_json }}
+            memory: {{ mig_controller_requests_memory | to_json }}
         volumeMounts:
-        - mountPath: {{ discovery_volume_path }}
+        - mountPath: {{ discovery_volume_path | to_json }}
           name: discovery
       terminationGracePeriodSeconds: 10
       volumes:

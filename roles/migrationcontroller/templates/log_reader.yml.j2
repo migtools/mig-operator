@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: migration-log-reader
-  namespace: {{ mig_namespace }}
+  namespace: {{ mig_namespace | to_json }}
   labels:
     app: migration
     app.kubernetes.io/part-of: openshift-migration
@@ -22,7 +22,7 @@ spec:
     spec:
       containers:
         - name: color
-          image: {{ mig_log_reader_image_fqin }}
+          image: {{ mig_log_reader_image_fqin | to_json }}
           imagePullPolicy: Always
           volumeMounts:
             - mountPath: /var/cache/sa2kubeconfig
@@ -34,7 +34,7 @@ spec:
               value: color
 
         - name: plain
-          image: {{ mig_log_reader_image_fqin }}
+          image: {{ mig_log_reader_image_fqin | to_json }}
           imagePullPolicy: Always
           volumeMounts:
             - mountPath: /var/cache/sa2kubeconfig

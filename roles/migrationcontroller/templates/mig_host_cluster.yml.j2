@@ -2,13 +2,13 @@
 apiVersion: migration.openshift.io/v1alpha1
 kind: MigCluster
 metadata:
-  name: "{{ cluster_name }}"
-  namespace: "{{ mig_namespace }}"
+  name: {{ cluster_name | string | to_json }}
+  namespace: {{ mig_namespace | string | to_json }}
 spec:
 {% if azure_resource_group != '' %}
-  azureResourceGroup: "{{ azure_resource_group }}"
+  azureResourceGroup: {{ azure_resource_group | string | to_json }}
 {% endif %}
 {% if host_cluster_restart_restic is defined %}
-  restartRestic: {{ host_cluster_restart_restic }}
+  restartRestic: {{ host_cluster_restart_restic | to_json }}
 {% endif %}
   isHostCluster: true

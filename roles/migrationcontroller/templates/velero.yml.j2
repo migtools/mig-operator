@@ -2,37 +2,37 @@ apiVersion: oadp.openshift.io/v1alpha1
 kind: DataProtectionApplication
 metadata:
   name: velero
-  namespace: "{{ mig_namespace }}"
+  namespace: {{ mig_namespace | string | to_json }}
 spec:
   backupImages: false
   unsupportedOverrides:
     operator-type: mtc
 {% if oadp_velero_image_fqin is defined %}
-    veleroImageFqin: "{{ oadp_velero_image_fqin }}"
+    veleroImageFqin: {{ oadp_velero_image_fqin | string | to_json }}
 {% endif %}
 {% if oadp_openshift_plugin_fqin is defined %}
-    openshiftPluginImageFqin: "{{ oadp_openshift_plugin_fqin }}"
+    openshiftPluginImageFqin: {{ oadp_openshift_plugin_fqin | string | to_json }}
 {% endif %}
 {% if oadp_restic_restore_helper_fqin is defined %}
-    resticRestoreImageFqin: "{{ oadp_restic_restore_helper_fqin }}"
+    resticRestoreImageFqin: {{ oadp_restic_restore_helper_fqin | string | to_json }}
 {% endif %}
 {% if oadp_aws_plugin_fqin is defined %}
-    awsPluginImageFqin: "{{ oadp_aws_plugin_fqin }}"
+    awsPluginImageFqin: {{ oadp_aws_plugin_fqin | string | to_json }}
 {% endif %}
 {% if oadp_azure_plugin_fqin is defined %}
-    azurePluginImageFqin: "{{ oadp_azure_plugin_fqin }}"
+    azurePluginImageFqin: {{ oadp_azure_plugin_fqin | string | to_json }}
 {% endif %}
 {% if oadp_gcp_plugin_fqin is defined %}
-    gcpPluginImageFqin: "{{ oadp_gcp_plugin_fqin }}"
+    gcpPluginImageFqin: {{ oadp_gcp_plugin_fqin | string | to_json }}
 {% endif %}
   configuration:
     velero:
 {% if velero_log_level is defined %}
-      logLevel: "{{ velero_log_level }}"
+      logLevel: {{ velero_log_level | string | to_json }}
 {% endif %}
       customPlugins:
       - name: mtc
-        image: "{{ mtc_velero_plugin_fqin }}"
+        image: {{ mtc_velero_plugin_fqin | string | to_json }}
       defaultPlugins:
       - openshift
 {% if velero_use_legacy_aws|bool %}
@@ -50,12 +50,12 @@ spec:
 {% if velero_requests_cpu is defined or velero_requests_memory is defined %}
           requests:
 {% if velero_requests_cpu is defined %}
-            cpu: "{{ velero_requests_cpu }}"
+            cpu: {{ velero_requests_cpu | string | to_json }}
 {% else %}
             cpu: null
 {% endif %}
 {% if velero_requests_memory is defined %}
-            memory: "{{ velero_requests_memory }}"
+            memory: {{ velero_requests_memory | string | to_json }}
 {% else %}
             memory: null
 {% endif %}
@@ -65,12 +65,12 @@ spec:
 {% if velero_limits_cpu is defined or velero_limits_memory is defined %}
           limits:
 {% if velero_limits_cpu is defined %}
-            cpu: "{{ velero_limits_cpu }}"
+            cpu: {{ velero_limits_cpu | string | to_json }}
 {% else %}
             cpu: null
 {% endif %}
 {% if velero_limits_memory is defined %}
-            memory: "{{ velero_limits_memory }}"
+            memory: {{ velero_limits_memory | string | to_json }}
 {% else %}
             memory: null
 {% endif %}
@@ -84,31 +84,35 @@ spec:
     restic:
 {% endif %}
       enable: true
-      timeout: "{{ restic_timeout }}"
-      supplementalGroups: {{ restic_supplemental_groups }}
+      timeout: {{ restic_timeout | string | to_json }}
+      supplementalGroups: {{ restic_supplemental_groups | default([], true) | to_json }}
       podConfig:
         labels:
           app.kubernetes.io/part-of: openshift-migration
-{# SECURITY: read the ordinary variable rather than                          #}
-{# _migration_openshift_io_migrationcontroller_spec. ansible-operator v1.30  #}
-{# applies markUnsafe only to the snake_cased top-level variables, so Jinja  #}
-{# embedded in the raw spec object is still evaluated -- a nested value such #}
-{# as {{ lookup('pipe', ...) }} would run inside the operator pod. The       #}
-{# snake_cased variable carries the same spec.daemonset_node_selector value  #}
-{# and is covered by markUnsafe in watches.yaml.                             #}
-{% if daemonset_node_selector is defined %}
-        nodeSelector: {{ daemonset_node_selector | to_yaml }}
+{# SECURITY: this reads the raw CR object on purpose. The snake_cased        #}
+{# variable cannot be used: MapToSnake rewrites nested mapping keys, so the  #}
+{# documented selector node-role.kubernetes.io/worker arrives as             #}
+{# node_role.kubernetes.io/worker and matches no nodes.                      #}
+{#                                                                           #}
+{# ansible-operator v1.30 applies markUnsafe before it adds                  #}
+{# _migration_openshift_io_migrationcontroller_spec, so this object is NOT   #}
+{# marked unsafe. What makes the read safe is the CRD: daemonset_node_selector#}
+{# is declared as a string map whose keys and values may not contain braces, #}
+{# which removes every Jinja delimiter. Ansible templates lazily per subtree,#}
+{# so naming this field does not evaluate any sibling spec field.            #}
+{% if _migration_openshift_io_migrationcontroller_spec.daemonset_node_selector is defined %}
+        nodeSelector: {{ _migration_openshift_io_migrationcontroller_spec.daemonset_node_selector | to_yaml }}
 {% endif %}
         resourceAllocations:
 {% if restic_requests_cpu is defined or restic_requests_memory is defined %}
           requests:
 {% if restic_requests_cpu is defined %}
-            cpu: "{{ restic_requests_cpu }}"
+            cpu: {{ restic_requests_cpu | string | to_json }}
 {% else %}
             cpu: null
 {% endif %}
 {% if restic_requests_memory is defined %}
-            memory: "{{ restic_requests_memory }}"
+            memory: {{ restic_requests_memory | string | to_json }}
 {% else %}
             memory: null
 {% endif %}
@@ -118,12 +122,12 @@ spec:
 {% if restic_limits_cpu is defined or restic_limits_memory is defined %}
           limits:
 {% if restic_limits_cpu is defined %}
-            cpu: "{{ restic_limits_cpu }}"
+            cpu: {{ restic_limits_cpu | string | to_json }}
 {% else %}
             cpu: null
 {% endif %}
 {% if restic_limits_memory is defined %}
-            memory: "{{ restic_limits_memory }}"
+            memory: {{ restic_limits_memory | string | to_json }}
 {% else %}
             memory: null
 {% endif %}

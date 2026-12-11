@@ -26,11 +26,16 @@ oc edit migrationcontroller migration-controller -n openshift-migration
 > inside the operator pod.
 >
 > Cluster administrators should keep `openshift-migration` a namespace that no
-> untrusted user holds `edit` or `admin` in. OLMv0 extends namespace-scoped
-> `edit`/`admin` to operator CRs cluster-wide
+> untrusted user holds `edit` or `admin` in. OLMv0 adds rules for this
+> operator's CRs to the default `edit` and `admin` ClusterRoles
 > ([RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)),
-> so the only thing confining this CR today is `WATCH_NAMESPACE` plus the
-> OwnNamespace-only install mode in the CSV.
+> so a user bound to either of those roles can create a MigrationController in
+> any namespace where they hold that binding. A RoleBinding still only grants
+> within its own namespace, so this is not by itself a way into
+> `openshift-migration` — and under the OwnNamespace-only install mode that is
+> the only namespace the operator reconciles. What it does mean is that
+> granting someone `edit` on `openshift-migration` now also hands them this
+> CR, and the settings above decide what the operator deploys and where.
 
 ## Adjusting Migration Controller Pod Limits
 

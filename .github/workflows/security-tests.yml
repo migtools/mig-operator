@@ -19,6 +19,6 @@ jobs:
       with:
         python-version: '3.12'
     - name: Install test dependencies
-      run: pip install PyYAML
+      run: pip install PyYAML Jinja2 ansible-core==2.16.14
     - name: Test CR spec cannot drive operator internals
       run: python3 -m unittest discover -s test/security -v
