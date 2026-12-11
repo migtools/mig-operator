@@ -1,0 +1,31 @@
+name: Security Tests
+
+on:
+  pull_request:
+    branches:
+    - "*"
+  push:
+    branches:
+    - master
+    - 'release-*.*.*'
+  workflow_dispatch:
+
+jobs:
+  spec-injection:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install test dependencies
+      # ansible-core is pinned to match what ansible-operator v1.30
+      # (build/Dockerfile) ships, and the pin is load-bearing rather than
+      # cosmetic: on 2.15 and 2.16 resolving a variable templates its whole
+      # value, so reading one key of a dict evaluates every sibling key.
+      # ansible-core 2.22 is lazy here, and on it
+      # NodeSelectorTest.test_sibling_spec_keys_are_not_evaluated passes even
+      # with the bug present. Raise this pin only together with the base image.
+      run: pip install PyYAML Jinja2 ansible-core==2.16.14
+    - name: Test CR spec cannot drive operator internals
+      run: python3 -m unittest discover -s test/security -v

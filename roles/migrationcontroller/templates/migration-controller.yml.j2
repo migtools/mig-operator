@@ -1,7 +1,7 @@
 apiVersion: migration.openshift.io/v1alpha1
 kind: MigrationController
 metadata:
-  name: "{{ ansible_operator_meta.name }}"
-  namespace: "{{ ansible_operator_meta.namespace }}"
+  name: {{ ansible_operator_meta.name | string | to_json }}
+  namespace: {{ ansible_operator_meta.namespace | string | to_json }}
 spec:
-  version: "{{ mig_operator_version }}"
+  version: {{ mig_operator_version | string | to_json }}

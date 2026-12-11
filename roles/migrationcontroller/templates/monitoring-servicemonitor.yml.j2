@@ -4,7 +4,7 @@ metadata:
   labels:
     app: mig-controller
   name: mig-controller
-  namespace: {{ mig_namespace }}
+  namespace: {{ mig_namespace | to_json }}
 spec:
   endpoints:
   - interval: 30s
@@ -12,7 +12,7 @@ spec:
   jobLabel: app
   namespaceSelector:
     matchNames:
-    - {{ mig_namespace }}
+    - {{ mig_namespace | string | to_json }}
   selector:
     matchLabels:
       app: mig-controller

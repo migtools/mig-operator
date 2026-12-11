@@ -2,37 +2,37 @@ apiVersion: oadp.openshift.io/v1alpha1
 kind: DataProtectionApplication
 metadata:
   name: velero
-  namespace: "{{ mig_namespace }}"
+  namespace: {{ mig_namespace | string | to_json }}
 spec:
   backupImages: false
   unsupportedOverrides:
     operator-type: mtc
 {% if oadp_velero_image_fqin is defined %}
-    veleroImageFqin: "{{ oadp_velero_image_fqin }}"
+    veleroImageFqin: {{ oadp_velero_image_fqin | string | to_json }}
 {% endif %}
 {% if oadp_openshift_plugin_fqin is defined %}
-    openshiftPluginImageFqin: "{{ oadp_openshift_plugin_fqin }}"
+    openshiftPluginImageFqin: {{ oadp_openshift_plugin_fqin | string | to_json }}
 {% endif %}
 {% if oadp_restic_restore_helper_fqin is defined %}
-    resticRestoreImageFqin: "{{ oadp_restic_restore_helper_fqin }}"
+    resticRestoreImageFqin: {{ oadp_restic_restore_helper_fqin | string | to_json }}
 {% endif %}
 {% if oadp_aws_plugin_fqin is defined %}
-    awsPluginImageFqin: "{{ oadp_aws_plugin_fqin }}"
+    awsPluginImageFqin: {{ oadp_aws_plugin_fqin | string | to_json }}
 {% endif %}
 {% if oadp_azure_plugin_fqin is defined %}
-    azurePluginImageFqin: "{{ oadp_azure_plugin_fqin }}"
+    azurePluginImageFqin: {{ oadp_azure_plugin_fqin | string | to_json }}
 {% endif %}
 {% if oadp_gcp_plugin_fqin is defined %}
-    gcpPluginImageFqin: "{{ oadp_gcp_plugin_fqin }}"
+    gcpPluginImageFqin: {{ oadp_gcp_plugin_fqin | string | to_json }}
 {% endif %}
   configuration:
     velero:
 {% if velero_log_level is defined %}
-      logLevel: "{{ velero_log_level }}"
+      logLevel: {{ velero_log_level | string | to_json }}
 {% endif %}
       customPlugins:
       - name: mtc
-        image: "{{ mtc_velero_plugin_fqin }}"
+        image: {{ mtc_velero_plugin_fqin | string | to_json }}
       defaultPlugins:
       - openshift
 {% if velero_use_legacy_aws|bool %}
@@ -50,12 +50,12 @@ spec:
 {% if velero_requests_cpu is defined or velero_requests_memory is defined %}
           requests:
 {% if velero_requests_cpu is defined %}
-            cpu: "{{ velero_requests_cpu }}"
+            cpu: {{ velero_requests_cpu | string | to_json }}
 {% else %}
             cpu: null
 {% endif %}
 {% if velero_requests_memory is defined %}
-            memory: "{{ velero_requests_memory }}"
+            memory: {{ velero_requests_memory | string | to_json }}
 {% else %}
             memory: null
 {% endif %}
@@ -65,12 +65,12 @@ spec:
 {% if velero_limits_cpu is defined or velero_limits_memory is defined %}
           limits:
 {% if velero_limits_cpu is defined %}
-            cpu: "{{ velero_limits_cpu }}"
+            cpu: {{ velero_limits_cpu | string | to_json }}
 {% else %}
             cpu: null
 {% endif %}
 {% if velero_limits_memory is defined %}
-            memory: "{{ velero_limits_memory }}"
+            memory: {{ velero_limits_memory | string | to_json }}
 {% else %}
             memory: null
 {% endif %}
@@ -84,24 +84,40 @@ spec:
     restic:
 {% endif %}
       enable: true
-      timeout: "{{ restic_timeout }}"
-      supplementalGroups: {{ restic_supplemental_groups }}
+      timeout: {{ restic_timeout | string | to_json }}
+{# The DPA field is an integer array, but the quick view documents this      #}
+{# setting as a string, and before serialisation was added a string form     #}
+{# such as "[1000]" happened to work because the unquoted render was         #}
+{# re-parsed as YAML. Serialising a value can no longer change its type, so  #}
+{# the string form is parsed explicitly. Both forms, and a null from         #}
+{# markUnsafe, end up as a list of ints.                                     #}
+{% set restic_groups = restic_supplemental_groups | default([], true) %}
+{% if restic_groups is string %}
+{%   set restic_groups = restic_groups.replace('[', '').replace(']', '').split(',') %}
+{% endif %}
+      supplementalGroups: {{ restic_groups | map('string') | map('trim') | select | map('int') | list | to_json }}
       podConfig:
         labels:
           app.kubernetes.io/part-of: openshift-migration
-{% if _migration_openshift_io_migrationcontroller_spec.daemonset_node_selector is defined %}
-        nodeSelector: {{ _migration_openshift_io_migrationcontroller_spec.daemonset_node_selector | to_yaml }}
+{# SECURITY: read the ordinary variable, never                               #}
+{# _migration_openshift_io_migrationcontroller_spec. That raw object is      #}
+{# added after markUnsafe runs, and resolving a variable templates its whole #}
+{# value on the ansible-core versions this operator ships, so naming it      #}
+{# would evaluate Jinja in every sibling spec key. The keys of this variable #}
+{# survive intact because watches.yaml sets snakeCaseParameters: false.      #}
+{% if daemonset_node_selector is defined %}
+        nodeSelector: {{ daemonset_node_selector | default({}, true) | to_json }}
 {% endif %}
         resourceAllocations:
 {% if restic_requests_cpu is defined or restic_requests_memory is defined %}
           requests:
 {% if restic_requests_cpu is defined %}
-            cpu: "{{ restic_requests_cpu }}"
+            cpu: {{ restic_requests_cpu | string | to_json }}
 {% else %}
             cpu: null
 {% endif %}
 {% if restic_requests_memory is defined %}
-            memory: "{{ restic_requests_memory }}"
+            memory: {{ restic_requests_memory | string | to_json }}
 {% else %}
             memory: null
 {% endif %}
@@ -111,12 +127,12 @@ spec:
 {% if restic_limits_cpu is defined or restic_limits_memory is defined %}
           limits:
 {% if restic_limits_cpu is defined %}
-            cpu: "{{ restic_limits_cpu }}"
+            cpu: {{ restic_limits_cpu | string | to_json }}
 {% else %}
             cpu: null
 {% endif %}
 {% if restic_limits_memory is defined %}
-            memory: "{{ restic_limits_memory }}"
+            memory: {{ restic_limits_memory | string | to_json }}
 {% else %}
             memory: null
 {% endif %}

@@ -4,7 +4,7 @@ metadata:
   labels:
     app: mig-controller
   name: mig-controller-metrics
-  namespace: {{ mig_namespace }}
+  namespace: {{ mig_namespace | to_json }}
 spec:
   selector:
     app: migration

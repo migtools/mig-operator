@@ -6,66 +6,66 @@ metadata:
     control-plane: controller-manager
     controller-tools.k8s.io: "1.0"
   name: migration-controller
-  namespace: {{ mig_namespace }}
+  namespace: {{ mig_namespace | to_json }}
 data:
-  PV_LIMIT: "{{ mig_pv_limit }}"
-  POD_LIMIT: "{{ mig_pod_limit }}"
-  NAMESPACE_LIMIT: "{{ mig_namespace_limit }}"
-  WORKING_DIR: {{ discovery_volume_path }}
-  CLIENT_POD_CPU_LIMIT: "{{ source_rsync_pod_cpu_limits }}"
-  CLIENT_POD_MEMORY_LIMIT: "{{ source_rsync_pod_memory_limits }}"
-  CLIENT_POD_CPU_REQUEST: "{{ source_rsync_pod_cpu_requests }}"
-  CLIENT_POD_MEMORY_REQUEST: "{{ source_rsync_pod_memory_requests }}"
-  TRANSFER_POD_CPU_LIMIT: "{{ target_rsync_pod_cpu_limits }}"
-  TRANSFER_POD_MEMORY_LIMIT: "{{ target_rsync_pod_memory_limits }}"
-  TRANSFER_POD_CPU_REQUEST: "{{ target_rsync_pod_cpu_requests }}"
-  TRANSFER_POD_MEMORY_REQUEST: "{{ target_rsync_pod_memory_requests }}"
-  STUNNEL_POD_CPU_LIMIT: "{{ stunnel_pod_cpu_limits }}"
-  STUNNEL_POD_MEMORY_LIMIT: "{{ stunnel_pod_memory_limits }}"
-  STUNNEL_POD_CPU_REQUEST: "{{ stunnel_pod_cpu_requests }}"
-  STUNNEL_POD_MEMORY_REQUEST: "{{ stunnel_pod_memory_requests }}"
-  ENABLE_INTELLIGENT_PV_RESIZE: "{{ enable_intelligent_pv_resize }}"
-  ENABLE_DVM_PV_RESIZING: "{{ enable_dvm_pv_resizing }}"
+  PV_LIMIT: {{ mig_pv_limit | string | to_json }}
+  POD_LIMIT: {{ mig_pod_limit | string | to_json }}
+  NAMESPACE_LIMIT: {{ mig_namespace_limit | string | to_json }}
+  WORKING_DIR: {{ discovery_volume_path | to_json }}
+  CLIENT_POD_CPU_LIMIT: {{ source_rsync_pod_cpu_limits | string | to_json }}
+  CLIENT_POD_MEMORY_LIMIT: {{ source_rsync_pod_memory_limits | string | to_json }}
+  CLIENT_POD_CPU_REQUEST: {{ source_rsync_pod_cpu_requests | string | to_json }}
+  CLIENT_POD_MEMORY_REQUEST: {{ source_rsync_pod_memory_requests | string | to_json }}
+  TRANSFER_POD_CPU_LIMIT: {{ target_rsync_pod_cpu_limits | string | to_json }}
+  TRANSFER_POD_MEMORY_LIMIT: {{ target_rsync_pod_memory_limits | string | to_json }}
+  TRANSFER_POD_CPU_REQUEST: {{ target_rsync_pod_cpu_requests | string | to_json }}
+  TRANSFER_POD_MEMORY_REQUEST: {{ target_rsync_pod_memory_requests | string | to_json }}
+  STUNNEL_POD_CPU_LIMIT: {{ stunnel_pod_cpu_limits | string | to_json }}
+  STUNNEL_POD_MEMORY_LIMIT: {{ stunnel_pod_memory_limits | string | to_json }}
+  STUNNEL_POD_CPU_REQUEST: {{ stunnel_pod_cpu_requests | string | to_json }}
+  STUNNEL_POD_MEMORY_REQUEST: {{ stunnel_pod_memory_requests | string | to_json }}
+  ENABLE_INTELLIGENT_PV_RESIZE: {{ enable_intelligent_pv_resize | string | to_json }}
+  ENABLE_DVM_PV_RESIZING: {{ enable_dvm_pv_resizing | string | to_json }}
 {% if rsync_opt_bwlimit is defined and rsync_opt_bwlimit|int > 0 %}
-  RSYNC_OPT_BWLIMIT: "{{ rsync_opt_bwlimit }}"
+  RSYNC_OPT_BWLIMIT: {{ rsync_opt_bwlimit | string | to_json }}
 {% endif %}
 {% if rsync_opt_partial is defined %}
-  RSYNC_OPT_PARTIAL: "{{ rsync_opt_partial }}"
+  RSYNC_OPT_PARTIAL: {{ rsync_opt_partial | string | to_json }}
 {% endif %}
 {% if rsync_opt_archive is defined %}
-  RSYNC_OPT_ARCHIVE: "{{ rsync_opt_archive }}"
+  RSYNC_OPT_ARCHIVE: {{ rsync_opt_archive | string | to_json }}
 {% endif %}
 {% if rsync_opt_delete is defined %}
-  RSYNC_OPT_DELETE: "{{ rsync_opt_delete }}"
+  RSYNC_OPT_DELETE: {{ rsync_opt_delete | string | to_json }}
 {% endif %}
 {% if rsync_opt_hardlinks is defined %}
-  RSYNC_OPT_HARDLINKS: "{{ rsync_opt_hardlinks }}"
+  RSYNC_OPT_HARDLINKS: {{ rsync_opt_hardlinks | string | to_json }}
 {% endif %}
 {% if rsync_opt_info is defined %}
-  RSYNC_OPT_INFO: "{{ rsync_opt_info }}"
+  RSYNC_OPT_INFO: {{ rsync_opt_info | string | to_json }}
 {% endif %}
 {% if rsync_opt_extras is defined %}
-  RSYNC_OPT_EXTRAS: "{{ rsync_opt_extras }}"
+  RSYNC_OPT_EXTRAS: {{ rsync_opt_extras | string | to_json }}
 {% endif %}
 {% if rsync_backoff_limit is defined %}
-  RSYNC_BACKOFF_LIMIT: "{{ rsync_backoff_limit }}"
+  RSYNC_BACKOFF_LIMIT: {{ rsync_backoff_limit | string | to_json }}
 {% endif %}
-  STUNNEL_TCP_PROXY: "{{ stunnel_tcp_proxy }}"
-  STUNNEL_VERIFY_CA: "{{ stunnel_verify_ca }}"
-  STUNNEL_VERIFY_CA_LEVEL: "{{ stunnel_verify_ca_level }}"
+  STUNNEL_TCP_PROXY: {{ stunnel_tcp_proxy | string | to_json }}
+  STUNNEL_VERIFY_CA: {{ stunnel_verify_ca | string | to_json }}
+  STUNNEL_VERIFY_CA_LEVEL: {{ stunnel_verify_ca_level | string | to_json }}
 {% if disable_image_copy is defined %}
-  DISABLE_IMAGE_COPY: "{{ disable_image_copy }}"
+  DISABLE_IMAGE_COPY: {{ disable_image_copy | string | to_json }}
 {% endif %}
-  JAEGER_ENABLED: "{{ jaeger_enabled }}"
+  JAEGER_ENABLED: {{ jaeger_enabled | string | to_json }}
 {% if pv_resizing_threshold is defined %}
-  PV_RESIZING_USAGE_THRESHOLD: "{{ pv_resizing_threshold }}"
+  PV_RESIZING_USAGE_THRESHOLD: {{ pv_resizing_threshold | string | to_json }}
 {% endif %}
 {% if src_supplemental_groups is defined %}
-  SOURCE_SUPPLEMENTAL_GROUPS: "{{ src_supplemental_groups }}"
+  SOURCE_SUPPLEMENTAL_GROUPS: {{ src_supplemental_groups | string | to_json }}
 {% endif %}
 {% if target_supplemental_groups is defined %}
-  TARGET_SUPPLEMENTAL_GROUPS: "{{ target_supplemental_groups }}"
+  TARGET_SUPPLEMENTAL_GROUPS: {{ target_supplemental_groups | string | to_json }}
 {% endif %}
-  ENABLE_CACHED_CLIENT: "{{ mig_controller_enable_cache }}"
-  DISCOVERY_COLLECT_EVENTS: "{{ discovery_collect_events }}"
+  ENABLE_CACHED_CLIENT: {{ mig_controller_enable_cache | string | to_json }}
+  DISCOVERY_COLLECT_EVENTS: {{ discovery_collect_events | string | to_json }}
 

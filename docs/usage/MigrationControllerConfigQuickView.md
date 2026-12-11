@@ -8,6 +8,35 @@ The custom resource can be edited by running:
 oc edit migrationcontroller migration-controller -n openshift-migration
 ```
 
+> **Settings reserved to the operator.** `mig_namespace`,
+> `mig_controller_image_fqin`, `mig_log_reader_image_fqin`,
+> `mig_ui_image_fqin`, `hook_runner_image_fqin` and `mtc_velero_plugin_fqin`
+> are supplied to the operator through its Deployment environment
+> (`WATCH_NAMESPACE` and `RELATED_IMAGE_*`) and are rejected by the API server
+> if set on a MigrationController. `mig_namespace` selects the namespace of
+> every object the operator creates, the subject of the cluster-scoped
+> `rsync-anyuid` SCC, and the Namespace that gets PodSecurity
+> `enforce=privileged`; the images listed run under the `migration-controller`
+> ServiceAccount or execute user-supplied content. None of them were ever
+> documented as CR settings. Every option in the tables below remains
+> configurable.
+>
+> Values in the CR spec are also no longer evaluated as Jinja templates, so a
+> setting containing `{{ ... }}` is now taken literally rather than rendered
+> inside the operator pod.
+>
+> Cluster administrators should keep `openshift-migration` a namespace that no
+> untrusted user holds `edit` or `admin` in. OLMv0 adds rules for this
+> operator's CRs to the default `edit` and `admin` ClusterRoles
+> ([RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)),
+> so a user bound to either of those roles can create a MigrationController in
+> any namespace where they hold that binding. A RoleBinding still only grants
+> within its own namespace, so this is not by itself a way into
+> `openshift-migration` — and under the OwnNamespace-only install mode that is
+> the only namespace the operator reconciles. What it does mean is that
+> granting someone `edit` on `openshift-migration` now also hands them this
+> CR, and the settings above decide what the operator deploys and where.
+
 ## Adjusting Migration Controller Pod Limits
 
 |           Variable           	|  Type  	| Required? 	| Default 	|                Description               	|   	|
@@ -52,7 +81,7 @@ See full doc [here](./AlternativeCAMTopologies.md#component_configuration)
 | restic_limits_cpu          | string  | Restic Pod cpu limits          |
 | restic_limits_memory       | string  | Restic Pod memory limits       |
 | restic_timeout             | string  | Restic timeout                 |
-| restic_supplemental_groups | string  | Restic Pod supplemental groups |
+| restic_supplemental_groups | list or string  | Restic Pod supplemental groups, as a list of numeric group IDs (`[1000, 2000]`) or a string of comma-separated IDs (`"1000,2000"`) |
 
 ## Migration Limits
 

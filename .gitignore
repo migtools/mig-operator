@@ -2,3 +2,7 @@ controller.yml
 my_var
 marketplace-secret.operatorsource.yml
 .DS_Store
+
+# Python bytecode from test/security
+__pycache__/
+*.pyc

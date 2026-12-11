@@ -1,4 +1,59 @@
 ---
+# SECURITY: tripwire for the namespace-retargeting path. mig_namespace selects
+# the namespace of ~20 templated objects, the subject of the cluster-scoped
+# rsync-anyuid SCC (templates/custom-rsync-anyuid.yml.j2) and the Namespace
+# that gets PodSecurity enforce=privileged
+# (templates/monitoring-namespace-label.yml.j2). The CRD schema and the
+# watches.yaml vars: pin should both have prevented a CR from setting it, so
+# reaching this assert means one of those controls is missing or stale.
+#
+# This check cannot be replaced by recomputing mig_namespace with set_fact:
+# extra-vars from the CR spec outrank set_fact, and they outrank it under any
+# new variable name too, so there is nothing to recompute into.
+#
+# ansible_operator_meta is written by ansible-operator after the spec is merged
+# into the parameter set, so it cannot be influenced by the CR. The guard is
+# skipped when the role runs outside the operator (molecule), where
+# ansible_operator_meta is not defined.
+- name: "Assert the role is confined to the namespace of the reconciled CR"
+  ansible.builtin.assert:
+    that:
+      - mig_namespace == ansible_operator_meta.namespace
+    fail_msg: >-
+      Refusing to reconcile: mig_namespace ({{ mig_namespace }}) does not match
+      the namespace of the MigrationController CR
+      ({{ ansible_operator_meta.namespace }}). mig_namespace is operator
+      configuration and must not be set on the CR.
+    quiet: true
+  when: ansible_operator_meta is defined
+
+# templates/velero.yml.j2 parses this into the integer array the DPA requires.
+# Jinja's int filter returns 0 for a token it cannot parse, and group 0 is
+# root, so every token is checked here rather than quietly granted.
+#
+# This splits exactly the way the template does -- brackets stripped, then on
+# commas only -- so that a value such as "1000 2000" is rejected rather than
+# collapsing into the single unparseable token the template would zero. The
+# two must stay in step; test_spec_values.py renders every case below and
+# fails if they disagree.
+- name: "Assert restic_supplemental_groups holds only group IDs"
+  ansible.builtin.assert:
+    that:
+      # 'reject(match)' rather than regex_search: a conditional must evaluate
+      # to a boolean, and regex_search returns the matched text.
+      - >-
+        ((restic_supplemental_groups | default([], true)
+            | replace('[', '') | replace(']', '') | split(','))
+         if restic_supplemental_groups | default([], true) is string
+         else restic_supplemental_groups | default([], true))
+        | map('string') | map('trim') | select
+        | reject('match', '^[0-9]+$') | list | length == 0
+    fail_msg: >-
+      restic_supplemental_groups must be a list of numeric group IDs, or a
+      string of comma-separated group IDs; got
+      {{ restic_supplemental_groups }}.
+    quiet: true
+
 - k8s:
     state: "present"
     definition: "{{ lookup('template', 'mig-cluster-config.yml.j2') }}"
@@ -29,29 +84,39 @@
 - set_fact: log_reader_state="present"
   when: migration_log_reader
 
+# markUnsafe (watches.yaml) rebuilds every list in the CR spec from a nil
+# slice in ansible-operator v1.30, so a spec that sets a list to [] delivers
+# null to the role rather than an empty list. The default() below normalises
+# that once, and the tasks after it read all_excluded_resources -- which is
+# always a list -- rather than excluded_resources, which may be null.
+#
+# Note the normalisation has to happen where the value is *read*: a set_fact
+# that reassigns excluded_resources itself would have no effect, because a CR
+# spec key arrives as an extra-var and extra-vars outrank set_fact.
+# See test/security/test_spec_values.py::EmptyListTest.
 - set_fact:
-    all_excluded_resources: "{{ excluded_resources }}"
+    all_excluded_resources: "{{ excluded_resources | default([], true) }}"
 
 - set_fact:
     all_excluded_resources: "{{ all_excluded_resources + ['imagestreams'] }}"
-  when: disable_image_migration|bool and 'imagestreams' not in excluded_resources
+  when: disable_image_migration|bool and 'imagestreams' not in all_excluded_resources
 
 - set_fact:
     all_excluded_resources: "{{ all_excluded_resources + ['imagestreamtags'] }}"
-  when: disable_image_migration|bool and 'imagestreamtags' not in excluded_resources
+  when: disable_image_migration|bool and 'imagestreamtags' not in all_excluded_resources
 
 - set_fact:
     all_excluded_resources: "{{ all_excluded_resources + ['persistentvolumes'] }}"
-  when: disable_pv_migration|bool and 'persistentvolumes' not in excluded_resources
+  when: disable_pv_migration|bool and 'persistentvolumes' not in all_excluded_resources
 
 - set_fact:
     all_excluded_resources: "{{ all_excluded_resources + ['persistentvolumeclaims'] }}"
-  when: disable_pv_migration|bool and 'persistentvolumeclaims' not in excluded_resources
+  when: disable_pv_migration|bool and 'persistentvolumeclaims' not in all_excluded_resources
 
 - set_fact:
     all_excluded_resources: "{{ all_excluded_resources + [item] }}"
-  with_items: "{{ additional_excluded_resources }}"
-  when: additional_excluded_resources is defined and item is not in excluded_resources
+  with_items: "{{ additional_excluded_resources | default([], true) }}"
+  when: item is not in all_excluded_resources
 
 - name: "Check for existing velero controller from MTC <1.7.0"
   k8s_facts:

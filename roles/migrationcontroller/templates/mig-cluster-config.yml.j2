@@ -6,24 +6,24 @@ metadata:
     control-plane: controller-manager
     controller-tools.k8s.io: "1.0"
   name: migration-cluster-config
-  namespace: {{ mig_namespace }}
+  namespace: {{ mig_namespace | to_json }}
 data:
-  STAGE_IMAGE: "{{ migration_stage_image_fqin }}"
-  REGISTRY_IMAGE: "{{ migration_registry_image_fqin }}"
-  RSYNC_TRANSFER_IMAGE: "{{ rsync_transfer_image_fqin }}"
-  RSYNC_PRIVILEGED: "{{ migration_rsync_privileged }}"
-  RSYNC_SUPER_PRIVILEGED: "{{ migration_rsync_super_privileged }}"
-  CLUSTER_SUBDOMAIN: "{{ cluster_subdomain }}"
-  OPERATOR_VERSION: "{{ mig_operator_version }}"
+  STAGE_IMAGE: {{ migration_stage_image_fqin | string | to_json }}
+  REGISTRY_IMAGE: {{ migration_registry_image_fqin | string | to_json }}
+  RSYNC_TRANSFER_IMAGE: {{ rsync_transfer_image_fqin | string | to_json }}
+  RSYNC_PRIVILEGED: {{ migration_rsync_privileged | string | to_json }}
+  RSYNC_SUPER_PRIVILEGED: {{ migration_rsync_super_privileged | string | to_json }}
+  CLUSTER_SUBDOMAIN: {{ cluster_subdomain | string | to_json }}
+  OPERATOR_VERSION: {{ mig_operator_version | string | to_json }}
 {% if migration_registry_readiness_timeout is defined %}
-  REGISTRY_READINESS_TIMEOUT: "{{ migration_registry_readiness_timeout }}"
+  REGISTRY_READINESS_TIMEOUT: {{ migration_registry_readiness_timeout | string | to_json }}
 {% endif %}
 {% if migration_registry_liveness_timeout is defined %}
-  REGISTRY_LIVENESS_TIMEOUT: "{{ migration_registry_liveness_timeout }}"
+  REGISTRY_LIVENESS_TIMEOUT: {{ migration_registry_liveness_timeout | string | to_json }}
 {% endif %}
 {% if exposed_registry_validation_path is defined %}
-  REGISTRY_VALIDATION_SUBPATH: "{{ exposed_registry_validation_path }}"
+  REGISTRY_VALIDATION_SUBPATH: {{ exposed_registry_validation_path | string | to_json }}
 {% endif %}
 {% if rsync_endpoint_type is defined %}
-  RSYNC_ENDPOINT_TYPE: "{{ rsync_endpoint_type }}"
+  RSYNC_ENDPOINT_TYPE: {{ rsync_endpoint_type | string | to_json }}
 {% endif %}
