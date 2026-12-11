@@ -28,14 +28,26 @@
   when: ansible_operator_meta is defined
 
 # templates/velero.yml.j2 parses this into the integer array the DPA requires.
-# Jinja's int filter returns 0 for anything it cannot parse, and group 0 is
-# root, so refuse the value here rather than quietly granting it.
+# Jinja's int filter returns 0 for a token it cannot parse, and group 0 is
+# root, so every token is checked here rather than quietly granted.
+#
+# This splits exactly the way the template does -- brackets stripped, then on
+# commas only -- so that a value such as "1000 2000" is rejected rather than
+# collapsing into the single unparseable token the template would zero. The
+# two must stay in step; test_spec_values.py renders every case below and
+# fails if they disagree.
 - name: "Assert restic_supplemental_groups holds only group IDs"
   ansible.builtin.assert:
     that:
-      # 'is match' rather than regex_search: a conditional must evaluate to a
-      # boolean, and regex_search returns the matched text.
-      - restic_supplemental_groups | default([], true) | string is match('^[][0-9,\s]*$')
+      # 'reject(match)' rather than regex_search: a conditional must evaluate
+      # to a boolean, and regex_search returns the matched text.
+      - >-
+        ((restic_supplemental_groups | default([], true)
+            | replace('[', '') | replace(']', '') | split(','))
+         if restic_supplemental_groups | default([], true) is string
+         else restic_supplemental_groups | default([], true))
+        | map('string') | map('trim') | select
+        | reject('match', '^[0-9]+$') | list | length == 0
     fail_msg: >-
       restic_supplemental_groups must be a list of numeric group IDs, or a
       string of comma-separated group IDs; got

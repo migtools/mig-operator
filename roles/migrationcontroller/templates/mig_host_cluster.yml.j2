@@ -9,6 +9,10 @@ spec:
   azureResourceGroup: {{ azure_resource_group | string | to_json }}
 {% endif %}
 {% if host_cluster_restart_restic is defined %}
-  restartRestic: {{ host_cluster_restart_restic | to_json }}
+{# MigCluster.spec.restartRestic is a boolean. This setting is not declared  #}
+{# in the CRD, so a CR can supply the string "true"; before serialisation    #}
+{# was added that happened to work because the unquoted render was re-parsed #}
+{# as YAML. to_json no longer lets a value change its own type, so coerce.   #}
+  restartRestic: {{ host_cluster_restart_restic | bool | to_json }}
 {% endif %}
   isHostCluster: true

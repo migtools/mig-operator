@@ -267,22 +267,28 @@ class SupplementalGroupsTest(unittest.TestCase):
         obj = render.render("velero.yml.j2", restic_supplemental_groups=value)
         return obj["spec"]["configuration"]["nodeAgent"]["supplementalGroups"]
 
-    def test_both_documented_forms_give_an_integer_array(self):
-        for value, expected in (
-            ([1000], [1000]),               # list form, as in defaults/
-            ("[1000]", [1000]),             # string form, as before to_json
-            ("[1000, 2000]", [1000, 2000]),
-            ("1000,2000", [1000, 2000]),    # matches src/target_supplemental_groups
-            ([], []),
-            ("", []),
-            (None, []),                     # what markUnsafe makes of []
-        ):
-            with self.subTest(value=value):
-                self.assertEqual(self.groups(value), expected)
+    # value -> the integer array it must produce, or None if the guard in
+    # tasks/main.yml has to reject it. The guard and velero.yml.j2 parse
+    # independently, so every case is run through both.
+    CASES = (
+        ([1000], [1000]),                     # list form, as in defaults/
+        ([1000, 2000], [1000, 2000]),
+        (["1000", "2000"], [1000, 2000]),     # list of strings from the CR
+        ("[1000]", [1000]),                   # string form, as before to_json
+        ("[1000, 2000]", [1000, 2000]),
+        ("1000,2000", [1000, 2000]),          # as src/target_supplemental_groups
+        ("1000", [1000]),
+        ([], []),
+        ("", []),
+        (None, []),                           # what markUnsafe makes of []
+        ("1000 2000", None),                  # splitting is on commas only
+        ("root", None),
+        ("-1", None),
+        (["abc"], None),
+        ("1000; rm -rf /", None),
+    )
 
-    def test_a_non_numeric_value_is_refused(self):
-        # Jinja's int filter yields 0 for anything it cannot parse, and group 0
-        # is root, so tasks/main.yml must reject the value before that.
+    def guard_tasks(self):
         tasks = yaml.safe_load(TASKS.read_text())
         guard = [
             t for t in tasks
@@ -290,15 +296,25 @@ class SupplementalGroupsTest(unittest.TestCase):
                 t.get("ansible.builtin.assert") or t.get("assert") or {})
         ]
         self.assertTrue(guard, "no assert guarding restic_supplemental_groups")
+        return guard
+
+    def test_accepted_values_give_an_integer_array(self):
+        for value, expected in self.CASES:
+            if expected is None:
+                continue
+            with self.subTest(value=value):
+                self.assertEqual(self.groups(value), expected)
+
+    def test_the_guard_accepts_exactly_what_the_template_can_parse(self):
+        # Jinja's int filter yields 0 for a token it cannot parse, and group 0
+        # is root, so anything the template would zero must be refused here.
         play = [{"hosts": "localhost", "connection": "local",
-                 "gather_facts": False, "tasks": guard}]
+                 "gather_facts": False, "tasks": self.guard_tasks()}]
         with tempfile.TemporaryDirectory() as tmp:
             playbook = Path(tmp, "play.yml")
             playbook.write_text(yaml.safe_dump(play))
-            for value, ok in (([1000], True), ("[1000]", True), ("1000,2000", True),
-                              ([], True), (None, True),
-                              ("1000; rm -rf /", False), ("root", False)):
-                variables = Path(tmp, "vars.json")
+            variables = Path(tmp, "vars.json")
+            for value, expected in self.CASES:
                 variables.write_text(
                     json.dumps({"restic_supplemental_groups": value}))
                 result = subprocess.run(
@@ -307,8 +323,44 @@ class SupplementalGroupsTest(unittest.TestCase):
                     capture_output=True, text=True)
                 with self.subTest(value=value):
                     self.assertEqual(
-                        result.returncode == 0, ok,
+                        result.returncode == 0, expected is not None,
                         result.stdout + result.stderr)
+
+    def test_refused_values_would_otherwise_be_mis_parsed(self):
+        # Keeps the reject list honest: each one must actually be a value the
+        # template gets wrong, not just something the guard happens to dislike.
+        for value, expected in self.CASES:
+            if expected is not None:
+                continue
+            with self.subTest(value=value):
+                rendered = self.groups(value)
+                self.assertTrue(
+                    any(group <= 0 for group in rendered) or not rendered,
+                    f"{value!r} renders as {rendered!r}, which looks correct; "
+                    "the guard should not be rejecting it")
+
+
+class RestartResticTest(unittest.TestCase):
+    """MigCluster.spec.restartRestic is a boolean field.
+
+    The setting is not declared in the CRD, so a CR can supply the string
+    "true". That used to work because the unquoted render was re-parsed as
+    YAML; to_json stops a value changing its own type, so it is coerced.
+    """
+
+    def restart_restic(self, value):
+        obj = render.render("mig_host_cluster.yml.j2",
+                            host_cluster_restart_restic=value)
+        return obj["spec"]["restartRestic"]
+
+    def test_string_and_boolean_forms_both_give_a_boolean(self):
+        for value, expected in ((True, True), (False, False),
+                                ("true", True), ("false", False),
+                                ("yes", True), ("no", False)):
+            with self.subTest(value=value):
+                result = self.restart_restic(value)
+                self.assertIsInstance(result, bool)
+                self.assertEqual(result, expected)
 
 
 if __name__ == "__main__":
